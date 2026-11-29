@@ -1,0 +1,16 @@
+{
+  "name": "smart-bartender",
+  "version": "0.1.0",
+  "private": true,
+  "description": "智能调酒师：酒谱库 + 库存匹配 + 分步指引（手机/手表/戒指）",
+  "scripts": {
+    "build": "node scripts/build-web.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  }
+}

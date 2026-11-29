@@ -1,0 +1,14 @@
+{
+  "appId": "com.smart.bartender",
+  "appName": "智能调酒师",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#16110c"
+    }
+  }
+}

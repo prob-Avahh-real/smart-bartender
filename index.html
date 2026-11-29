@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16110c">
+<title>智能调酒师 · Smart Bartender</title>
+<style>
+:root{
+  --bg:#16110c; --card:#211912; --card2:#2a2016; --line:#3a2e1f;
+  --fg:#f3e9d7; --muted:#a89880; --accent:#e8a33d; --accent-ink:#241503;
+  --bad:#d96a4e; --ok:#7fb069;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  font-size:16px; line-height:1.5;
+}
+#app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+
+/* ── 顶栏 ── */
+#topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px}
+#topbar h1{font-size:20px;font-weight:700;letter-spacing:.5px}
+#topbar .sub{font-size:11px;color:var(--muted);font-weight:400;margin-left:6px}
+.unit-btn{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.unit-btn.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
+
+/* ── 主区 ── */
+main{flex:1;padding:4px 14px 84px;display:flex;flex-direction:column;gap:12px}
+.section-title{font-size:14px;color:var(--muted);font-weight:600;margin:6px 2px 0;display:flex;align-items:center;gap:6px}
+.count-pill{background:var(--card2);border:1px solid var(--line);border-radius:999px;font-size:11px;padding:1px 8px;color:var(--muted)}
+
+/* 搜索 */
+#search{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  color:var(--fg);padding:10px 14px;font-size:15px;outline:none}
+#search::placeholder{color:var(--muted)}
+#search:focus{border-color:var(--accent)}
+
+/* 筛选 chips */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+.chip.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
+.chip .m-badge{font-size:10px;opacity:.7}
+
+/* 酒卡列表 */
+.list{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;
+  display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%}
+.card:active{background:var(--card2)}
+.card .l{min-width:0}
+.card .zh{font-size:16px;font-weight:700}
+.card .en{font-size:11px;color:var(--muted);letter-spacing:.3px;margin-top:1px}
+.card .tags{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.tag{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.card .r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}
+.abv-chip{font-size:12px;font-weight:700;color:var(--accent);background:var(--card2);border-radius:8px;padding:3px 8px}
+.m-badge{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 7px;background:var(--card2)}
+.miss{color:var(--bad);font-size:11px;max-width:150px;text-align:right;line-height:1.4}
+
+/* 库存 */
+.kind-group{margin-bottom:6px}
+.kind-label{font-size:12px;color:var(--muted);margin:10px 2px 6px}
+.ing-grid{display:flex;flex-wrap:wrap;gap:8px}
+.ing{font-size:13px;padding:8px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--muted);display:flex;gap:6px;align-items:center}
+.ing .abv-t{font-size:10px;opacity:.6}
+.ing.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:600}
+.ing.on .abv-t{color:rgba(36,21,3,.65)}
+.summary{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 15px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.summary .nums{font-size:14px}
+.summary .nums b{color:var(--accent);font-size:18px}
+.summary .nums .almost{color:var(--bad)}
+.summary button{font-size:13px;color:var(--accent-ink);background:var(--accent);padding:7px 14px;border-radius:10px;font-weight:600}
+
+/* 配方详情 */
+.back-btn{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:6px 12px;align-self:flex-start}
+.recipe-head{margin-top:2px}
+.recipe-head h2{font-size:26px;font-weight:800}
+.recipe-head .en{color:var(--muted);font-size:13px;margin-top:2px}
+.recipe-head .blurb{color:var(--muted);font-size:14px;margin-top:8px}
+.meta-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.meta{font-size:12px;color:var(--muted);border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 10px}
+.abv-bar-wrap{margin-top:14px}
+.abv-bar-label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:4px}
+.abv-bar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden}
+.abv-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#d96a4e);border-radius:3px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px}
+.panel h3{font-size:13px;color:var(--muted);margin-bottom:10px;font-weight:600}
+.ing-row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.ing-row:last-child{border-bottom:none}
+.ing-row .amt{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+.ing-row .note{font-size:11px;color:var(--muted)}
+.step-row{display:flex;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);align-items:flex-start}
+.step-row:last-child{border-bottom:none}
+.step-num{flex-shrink:0;width:24px;height:24px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);margin-top:1px}
+.step-t{font-size:15px;flex:1}
+.step-time{font-size:12px;color:var(--accent);flex-shrink:0;margin-top:2px}
+.cta{width:100%;padding:14px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font-size:17px;font-weight:800;letter-spacing:2px;margin-top:4px}
+.fav-btn{font-size:20px;color:var(--muted)}
+.fav-btn.on{color:var(--accent)}
+.recipe-top{display:flex;justify-content:space-between;align-items:center}
+
+/* 分步制作（全屏） */
+.make{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;flex-direction:column;
+  padding:max(14px,env(safe-area-inset-top)) 18px max(14px,env(safe-area-inset-bottom));max-width:100%}
+.make .m-top{display:flex;justify-content:space-between;align-items:center}
+.make .m-title{font-size:14px;color:var(--muted)}
+.make .m-exit{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:5px 12px}
+.make .m-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px}
+.make .m-step{font-size:13px;color:var(--accent);font-weight:700;letter-spacing:2px}
+.make .m-text{font-size:24px;font-weight:800;line-height:1.4;max-width:420px}
+.make .m-icon{font-size:44px;line-height:1}
+.timer-ring{position:relative;width:150px;height:150px;margin:10px 0}
+.timer-ring svg{transform:rotate(-90deg)}
+.timer-ring .t-num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.timer-ring .t-num b{font-size:38px;font-variant-numeric:tabular-nums}
+.timer-ring .t-num span{font-size:11px;color:var(--muted)}
+.shake-count{margin-top:2px;font-size:13px;color:var(--muted)}
+.shake-count b{color:var(--accent);font-size:16px}
+.m-controls{display:flex;gap:10px;justify-content:center;align-items:center}
+.m-btn{min-width:64px;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.m-btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.m-btn.wide{flex:1;max-width:200px}
+.m-progress{display:flex;gap:5px;justify-content:center;margin-top:14px}
+.m-progress i{width:7px;height:7px;border-radius:50%;background:var(--card2);border:1px solid var(--line)}
+.m-progress i.done{background:var(--accent);border-color:var(--accent)}
+.m-progress i.cur{background:var(--fg);border-color:var(--fg)}
+.done-wrap{text-align:center}
+.done-wrap .big{font-size:64px;line-height:1.2}
+.done-wrap h2{font-size:24px;margin-top:8px}
+.done-wrap .hint{color:var(--muted);margin-top:10px;font-size:15px}
+
+/* 摇一摇推荐弹层 */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:none;align-items:center;justify-content:center;padding:24px}
+#modal.show{display:flex}
+.modal-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center}
+.modal-card .m-title2{font-size:12px;color:var(--muted);letter-spacing:3px;margin-bottom:8px}
+.modal-card h3{font-size:24px;font-weight:800}
+.modal-card .en{color:var(--muted);font-size:12px;margin:2px 0 8px}
+.modal-card .row{display:flex;gap:8px;justify-content:center;margin:10px 0 16px}
+.modal-card .go{background:var(--accent);color:var(--accent-ink);padding:10px 22px;border-radius:12px;font-weight:700}
+.modal-card .again{color:var(--muted);padding:10px 14px;font-size:13px}
+
+/* ── 底部导航 ── */
+#tabbar{position:fixed;bottom:0;left:0;right:0;background:rgba(22,17,12,.92);backdrop-filter:blur(10px);
+  border-top:1px solid var(--line);display:flex;max-width:560px;margin:0 auto;
+  padding-bottom:env(safe-area-inset-bottom)}
+#tabbar button{flex:1;padding:12px 0 10px;font-size:13px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px}
+#tabbar button .ico{font-size:18px}
+#tabbar button.on{color:var(--accent);font-weight:700}
+
+.empty{color:var(--muted);text-align:center;padding:40px 0;font-size:14px}
+
+/* ── 手表 / 窄屏 ── */
+@media (max-width:320px),(max-height:360px){
+  body{font-size:14px}
+  #topbar{padding:10px 10px 6px}
+  #topbar h1{font-size:16px}
+  main{padding:2px 8px 60px;gap:8px}
+  .card{padding:10px 11px;border-radius:11px}
+  .card .zh{font-size:14px}
+  .card .en,.card .tags{display:none}
+  .make .m-text{font-size:19px}
+  .timer-ring{width:120px;height:120px}
+  .timer-ring .t-num b{font-size:30px}
+  #tabbar button{font-size:11px;padding:8px 0 6px}
+  #tabbar button .ico{font-size:15px}
+  .ing{font-size:12px;padding:6px 10px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <h1>🍸 智能调酒师<span class="sub" id="topbar-sub"></span></h1>
+    <span style="display:flex;gap:8px;align-items:center">
+      <button class="unit-btn" id="dice-btn" data-dice aria-label="随机推荐">🎲</button>
+      <button class="unit-btn" id="unit-btn" data-unit aria-label="切换单位">ml</button>
+    </span>
+  </header>
+  <main id="screen"></main>
+  <nav id="tabbar">
+    <button data-tab="home" id="tab-home"><span class="ico">🍹</span>酒单</button>
+    <button data-tab="inventory" id="tab-inv"><span class="ico">🧺</span>酒柜</button>
+  </nav>
+</div>
+<div id="modal"></div>
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
