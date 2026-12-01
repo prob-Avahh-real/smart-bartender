@@ -3,7 +3,7 @@ const p = require('path');
 const w = p.join(__dirname, '..', 'www');
 const src = p.join(__dirname, '..');
 
-const need = ['index.html', 'js/data.js', 'js/engine.js', 'js/ui.js', 'js/main.js'];
+const need = ['index.html', 'js/data.js', 'js/engine.js', 'js/i18n.js', 'js/ui.js', 'js/main.js'];
 let fail = 0;
 for (const rel of need) {
   const from = p.join(src, rel);

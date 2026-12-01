@@ -14,6 +14,14 @@
     }
   };
 
+  /* ── 语言检测：本地存储 > 浏览器语言（en* → 英文，其余中文） ── */
+  function detectLocale() {
+    var saved = store.get('sb.locale', null);
+    if (saved === 'en' || saved === 'zh') return saved;
+    var nav = (root.navigator && root.navigator.language ? root.navigator.language : '').toLowerCase();
+    return nav.indexOf('en') === 0 ? 'en' : 'zh';
+  }
+
   /* ── 状态 ── */
   var state = {
     tab: 'home',
@@ -25,7 +33,8 @@
     methodSel: null,
     tagSel: [],
     favOnly: false,
-    unit: store.get('sb.unit', 'ml'),
+    locale: detectLocale(),
+    unit: store.get('sb.unit', null),
     have: store.get('sb.have', {}),
     favs: store.get('sb.favs', []),
     abvCache: {},
@@ -39,6 +48,9 @@
     return acc;
   }, {});
 
+  /* 单位默认：英文世界 oz，中文 ml（用户手动切换过则永远以存储为准） */
+  if (!state.unit) state.unit = state.locale === 'en' ? 'oz' : 'ml';
+
   var $screen = document.getElementById('screen');
   var $modal = document.getElementById('modal');
   var timerIv = null;
@@ -46,6 +58,16 @@
   var lastTilt = 0;
 
   function recipeById(id) { return D.cocktails.find(function (r) { return r.id === id; }); }
+
+  /* ── UI 文案：按当前语言取 i18n；缺失回退中文，再缺失回退键名（可观测） ── */
+  var I = root.SB.I18N;
+  function T(k) {
+    var dict = (I && I[state.locale]) || {};
+    if (dict[k] != null) return dict[k];
+    var zh = I && I.zh;
+    if (zh && zh[k] != null) return zh[k];
+    return k;
+  }
 
   /* ── 渲染 ── */
   function render() {
@@ -63,8 +85,16 @@
     document.getElementById('unit-btn').textContent = state.unit === 'oz' ? 'oz' : 'ml';
     document.getElementById('tab-home').className = state.tab === 'home' ? 'on' : '';
     document.getElementById('tab-inv').className = state.tab === 'inventory' ? 'on' : '';
-    document.getElementById('topbar-sub').textContent =
-      state.tab === 'home' ? (state.mode === 'makeable' ? '· 按酒柜筛选' : '· ' + D.cocktails.length + ' 款配方') : '· 我的库存';
+    var subKey = state.tab === 'home' ? (state.mode === 'makeable' ? 'subMakeable' : 'subAll') : 'subBar';
+    document.getElementById('topbar-sub').textContent = T(subKey).replace('{n}', D.cocktails.length);
+    document.getElementById('app-title').textContent = T('appTitle');
+    document.getElementById('tab-home-label').textContent = T('tabDrinks');
+    document.getElementById('tab-inv-label').textContent = T('tabBar');
+    document.getElementById('lang-btn').textContent = state.locale === 'en' ? 'EN' : '中';
+    document.getElementById('lang-btn').setAttribute('aria-label', T('ariaLang'));
+    document.getElementById('dice-btn').setAttribute('aria-label', T('ariaDice'));
+    document.getElementById('unit-btn').setAttribute('aria-label', T('ariaUnit'));
+    document.documentElement.lang = state.locale === 'en' ? 'en' : 'zh-CN';
     renderModal();
   }
 
@@ -192,7 +222,7 @@
     var el = ev.target.closest('[data-open],[data-ing],[data-tab],[data-gotomakeable],[data-mode-exit],' +
       '[data-back],[data-fav],[data-make],[data-method],[data-tag],[data-favonly],[data-step-prev],' +
       '[data-step-next],[data-step-pause],[data-make-exit],[data-done-restart],[data-done-exit],' +
-      '[data-random-open],[data-random-again],[data-dice],[data-unit]');
+      '[data-random-open],[data-random-again],[data-dice],[data-unit],[data-lang]');
     if (!el) return;
 
     if (el.hasAttribute('data-tab')) {
@@ -267,6 +297,12 @@
     } else if (el.hasAttribute('data-unit')) {
       state.unit = state.unit === 'ml' ? 'oz' : 'ml';
       store.set('sb.unit', state.unit);
+      render();
+    } else if (el.hasAttribute('data-lang')) {
+      state.locale = state.locale === 'zh' ? 'en' : 'zh';
+      store.set('sb.locale', state.locale);
+      /* 用户从未手动选过单位时，单位跟随语言默认 */
+      if (store.get('sb.unit', null) == null) state.unit = state.locale === 'en' ? 'oz' : 'ml';
       render();
     }
   });

@@ -1,6 +1,6 @@
-/* 智能调酒师 · 引擎层（纯逻辑：无 DOM / 无 localStorage / 无 Date.now）
+/* 智能调酒师 · 引擎层（纯函数，无 DOM / 无 localStorage / 无 Date.now）
+ * 所有副作用（本地存储、定时器、传感器）由 main.js 注入。
  * UMD：浏览器挂在 window.SB.Engine；Node 直接 require。
- * 所有副作用（存储、时钟、传感器）由 main.js 注入。
  */
 (function (root, factory) {
   var mod = factory();
@@ -9,137 +9,183 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var OZ_FACTOR = 1 / 29.5735; // ml → oz
+  var OZ_FACTOR = 1 / 29.5735;
 
-  /* 单款酒对「我有什么」的判断。optional 素材不计入缺料。 */
-  function canMake(recipe, have) {
-    var missing = [];
-    var optionalMissing = [];
-    for (var i = 0; i < recipe.ingredients.length; i++) {
-      var ing = recipe.ingredients[i];
-      if (!have[ing.id]) {
-        if (ing.optional) optionalMissing.push(ing.id);
-        else missing.push(ing.id);
-      }
-    }
-    return { ok: missing.length === 0, missing: missing, optionalMissing: optionalMissing };
-  }
+  /* 标准杯：美制 14g 纯酒精（≈17.7ml），英制 8g（≈10ml）。英文世界用美制。 */
+  var STANDARD_DRINK_ML = { us: 17.7, uk: 10 };
 
-  /* 库存 → 三档清单：ok 可调 / almost 差一种 / blocked 缺更多。 */
-  function makeable(recipes, have) {
-    var ok = [], almost = [], blocked = [];
-    for (var i = 0; i < recipes.length; i++) {
-      var r = recipes[i];
-      var c = canMake(r, have);
-      if (c.ok) ok.push(r);
-      else if (c.missing.length === 1) almost.push({ recipe: r, missing: c.missing });
-      else blocked.push({ recipe: r, missing: c.missing });
-    }
-    return { ok: ok, almost: almost, blocked: blocked };
-  }
-
-  /* 实测估算酒精度：酒精总量 /（原料体积 × 方法稀释系数）。
-   * 非 ml 单位（方糖/薄荷叶/苦精滴）体积贡献计 0，dash 近似 1ml。 */
   function abvOf(recipe, ingTable, dilution) {
+    var d = dilution || {};
     var alcohol = 0, volume = 0;
     for (var i = 0; i < recipe.ingredients.length; i++) {
       var a = recipe.ingredients[i];
       var ing = ingTable[a.id];
-      if (!ing) return -1; // 数据错误显式暴露，禁止静默
-      var ml;
-      if (a.u === 'ml') ml = a.v;
-      else if (a.u === 'dash') ml = a.v;
-      else ml = 0;
-      alcohol += ml * (ing.abv / 100);
-      volume += ml;
+      if (!ing) return -1; /* 数据缺失：显式失败，不伪装 */
+      if (a.u === 'ml') { volume += a.v; alcohol += a.v * (ing.abv / 100); }
+      else if (a.u === 'dash') { volume += a.v; alcohol += a.v * (ing.abv / 100); } /* 1 dash ≈ 1 ml */
     }
-    if (volume === 0) return 0;
-    var dil = (dilution && dilution[recipe.method] != null) ? dilution[recipe.method] : 1.25;
-    return alcohol / (volume * dil) * 100;
+    if (volume <= 0) return 0;
+    var f = d[recipe.method] || 1.15;
+    return Math.round((alcohol / (volume * f)) * 1000) / 10;
   }
 
-  /* 单位换算：仅 ml 用量参与。返回 {v, u} 或原样。 */
+  /* 纯酒精量（ml），用于标准杯换算。单位不可换算的素材（片/个）不参与。 */
+  function totalAlcoholMl(recipe, ingTable) {
+    var alcohol = 0;
+    for (var i = 0; i < recipe.ingredients.length; i++) {
+      var a = recipe.ingredients[i];
+      var ing = ingTable[a.id];
+      if (!ing) return -1;
+      if (a.u === 'ml' || a.u === 'dash') alcohol += a.v * (ing.abv / 100);
+    }
+    return Math.round(alcohol * 10) / 10;
+  }
+
+  function standardDrinks(recipe, ingTable, stdMl) {
+    var ml = totalAlcoholMl(recipe, ingTable);
+    if (ml < 0) return -1;
+    return Math.round((ml / (stdMl || STANDARD_DRINK_ML.us)) * 10) / 10;
+  }
+
+  /* canMake：非可选材料全有 → {ok:true}；缺的给出 missing（可观测失败） */
+  function canMake(recipe, have) {
+    var missing = [];
+    for (var i = 0; i < recipe.ingredients.length; i++) {
+      var a = recipe.ingredients[i];
+      if (a.optional) continue;
+      if (!have[a.id]) missing.push(a.id);
+    }
+    if (!missing.length) return { ok: true, missing: [] };
+    return { ok: false, missing: missing };
+  }
+
+  /* 库存状态机三档：可调(2) / 差一种(1) / 不可调(0)。onlyRequired=true 时忽略可选材料。 */
+  function makeable(recipe, have, onlyRequired) {
+    var required = [], optionalMissing = 0;
+    for (var i = 0; i < recipe.ingredients.length; i++) {
+      var a = recipe.ingredients[i];
+      if (a.optional) { if (!have[a.id]) optionalMissing++; continue; }
+      required.push(a);
+    }
+    var missing = 0;
+    for (var j = 0; j < required.length; j++) if (!have[required[j].id]) missing++;
+    if (missing === 0) return optionalMissing > 0 && !onlyRequired ? 1 : 2;
+    if (missing === 1 && !onlyRequired) return 1;
+    return 0;
+  }
+
   function convertAmount(amount, unit) {
-    if (amount.u !== 'ml') return amount;
+    /* 只有 ml 参与 oz 换算；dash/片/个/块/茶匙 等可数单位保持原样 */
+    if (amount.u !== 'ml') return { v: amount.v, u: amount.u };
     if (unit === 'oz') return { v: Math.round(amount.v * OZ_FACTOR * 10) / 10, u: 'oz' };
     return { v: amount.v, u: 'ml' };
   }
 
-  /* 用量显示文案：45 ml / 1.5 oz / 2 滴 / 8 片 / 1 个 / 2 茶匙 / 1 块 */
-  function fmtAmount(amount, unit) {
-    var a = convertAmount(amount, unit);
-    var uZh = { ml: 'ml', oz: 'oz', dash: '滴', leaf: '片', pc: '个', spoon: '茶匙', cube: '块' }[a.u] || a.u;
-    var v = (a.u === 'ml' || a.u === 'oz') ? a.v : Math.round(a.v);
-    return v + ' ' + uZh;
+  /* 用量显示（locale 感知）：
+   * 45 ml / 1½ oz / 2 滴 / 2 dashes / 8 片 / 8 leaves / 1 pc / 2 tsp / 1 cube
+   * 英文世界习惯：oz 用分数（½ ¾ ⅓ ⅔）；单复数（1 dash / 2 dashes）。
+   */
+  var UNIT_NAMES = {
+    ml:    { zh: 'ml', en: 'ml' },
+    oz:    { zh: 'oz', en: 'oz' },
+    dash:  { zh: '滴', en: 'dash' },
+    leaf:  { zh: '片', en: 'leaf' },
+    pc:    { zh: '个', en: 'pc' },
+    spoon: { zh: '茶匙', en: 'tsp' },
+    cube:  { zh: '块', en: 'cube' }
+  };
+  var OZ_FRACS = { 0.25: '¼', 0.5: '½', 0.75: '¾', 0.33: '⅓', 0.67: '⅔' };
+
+  function ozText(v) {
+    var whole = Math.floor(v + 1e-9);
+    var rem = Math.round((v - whole) * 100) / 100;
+    if (rem === 0) return String(whole);
+    var f = OZ_FRACS[rem];
+    if (f != null) return (whole > 0 ? String(whole) : '') + f;
+    return String(Math.round(v * 10) / 10);
   }
 
-  /* 列表筛选：q 命中中英文名/blurb；tags 取交集；method/glass 单选；abv 区间。 */
+  function fmtAmount(amount, unit, locale) {
+    var a = convertAmount(amount, unit);
+    var en = locale === 'en';
+    var v;
+    if (a.u === 'oz') v = en ? ozText(a.v) : String(Math.round(a.v * 10) / 10);
+    else if (a.u === 'ml') v = String(a.v);
+    else v = String(Math.round(a.v));
+    var name = UNIT_NAMES[a.u][en ? 'en' : 'zh'];
+    if (en && (a.u === 'dash' || a.u === 'leaf')) {
+      /* 英文单复数：1 dash / 2 dashes；1 leaf / 8 leaves */
+      name = a.v === 1 ? name : (a.u === 'dash' ? 'dashes' : 'leaves');
+    }
+    return v + ' ' + name;
+  }
+
+  /* 筛选：q 同时匹配双语名称/blurb/原料名（须传 ingTable）；tags 为标签 id 数组；
+   * favOnly / method / maxAbv 为可选条件。abvCache 用于 maxAbv 快速判定（miss 时不筛除）。 */
   function filter(recipes, opt) {
     opt = opt || {};
     var q = (opt.q || '').trim().toLowerCase();
     var tags = opt.tags || [];
+    var ingTable = opt.ingTable || null;
     var out = [];
     for (var i = 0; i < recipes.length; i++) {
       var r = recipes[i];
       if (opt.method && r.method !== opt.method) continue;
       if (opt.glass && r.glass !== opt.glass) continue;
       if (opt.maxAbv != null) {
-        var abv = opt.abvCache[r.id];
+        var abv = opt.abvCache ? opt.abvCache[r.id] : null;
         if (abv != null && abv > opt.maxAbv) continue;
       }
-      if (opt.noAlcohol && opt.abvCache[r.id] !== 0) continue;
       if (opt.favOnly && (!opt.favs || opt.favs.indexOf(r.id) < 0)) continue;
       if (tags.length) {
         var hit = false;
-        for (var t = 0; t < tags.length; t++) if (r.tags.indexOf(tags[t]) >= 0) { hit = true; break; }
+        for (var t = 0; t < tags.length; t++) {
+          if (r.tags.indexOf(tags[t]) >= 0) { hit = true; break; }
+        }
         if (!hit) continue;
       }
       if (q) {
-        var hay = (r.name.zh + ' ' + r.name.en + ' ' + r.blurb).toLowerCase();
-        if (hay.indexOf(q) < 0) continue;
+        /* 整串统一小写：名称+blurb+原料名（先拼接后小写，原料名大小写也要可搜） */
+        var hay = r.name.zh + ' ' + r.name.en + ' ' + r.blurb.zh + ' ' + r.blurb.en;
+        if (ingTable) {
+          for (var a = 0; a < r.ingredients.length; a++) {
+            var ing = ingTable[r.ingredients[a].id];
+            if (ing) hay += ' ' + ing.zh + ' ' + ing.en;
+          }
+        }
+        if (hay.toLowerCase().indexOf(q) < 0) continue;
       }
       out.push(r);
     }
     return out;
   }
 
-  function pickRandom(recipes, rng) {
-    var r = rng || Math.random;
-    return recipes[Math.floor(r() * recipes.length)];
+  function pickRandom(arr) {
+    if (!arr || !arr.length) return null;
+    return arr[Math.floor(Math.random() * arr.length)];
   }
 
-  /* 摇动检测（纯函数）：喂加速度模长序列，返回 1 秒窗口内的峰数。
-   * threshold 为模长阈值（m/s²），samples: [{t, m}] 已按时间升序。 */
+  /* 摇晃检测：时间窗（windowMs）内相邻采样幅度差超过阈值计 1 下。
+   * samples: [{t, m}]，由调用方（传感器层）构造；引擎不依赖采样率。 */
   function countShakes(samples, threshold, windowMs) {
-    threshold = threshold || 18;
-    windowMs = windowMs || 1000;
-    var peaks = [];
-    var rising = false;
-    var last = null;
-    for (var i = 0; i < samples.length; i++) {
-      var s = samples[i];
-      if (last && s.m >= threshold && last.m < threshold && !rising) {
-        rising = true; // 上升沿
-      } else if (last && s.m < threshold && last.m >= threshold && rising) {
-        // 下降沿：确认一次峰
-        peaks.push(s.t);
-        rising = false;
-      }
-      last = s;
+    if (!samples || !samples.length) return 0;
+    var end = samples[samples.length - 1].t;
+    var n = 0;
+    for (var i = 1; i < samples.length; i++) {
+      if (windowMs && end - samples[i].t > windowMs) continue;
+      if (Math.abs(samples[i].m - samples[i - 1].m) > (threshold || 2)) n++;
     }
-    // 滑动窗口去重：1 秒内只记一次
-    var count = 0, winStart = -Infinity;
-    for (var j = 0; j < peaks.length; j++) {
-      if (peaks[j] - winStart >= windowMs) { count++; winStart = peaks[j]; }
-    }
-    return count;
+    return n;
   }
 
   return {
     OZ_FACTOR: OZ_FACTOR,
+    STANDARD_DRINK_ML: STANDARD_DRINK_ML,
+    abvOf: abvOf,
+    totalAlcoholMl: totalAlcoholMl,
+    standardDrinks: standardDrinks,
     canMake: canMake,
     makeable: makeable,
-    abvOf: abvOf,
     convertAmount: convertAmount,
     fmtAmount: fmtAmount,
     filter: filter,
